@@ -13,7 +13,7 @@ c, err := cms.New(cms.Options{
 	CacheDir: cfg.CMS.CacheDir, // on a volume, so a restart keeps content
 	Log:      log,
 })
-mux.Handle("POST /_cms/revalidate", c.RevalidateHandler(cfg.CMS.WebhookSecret))
+mux.Handle("POST "+cms.RevalidatePath, c.RevalidateHandler(cfg.CMS.WebhookSecret))
 ```
 
 - `Services`, `ServiceBySlug`, `Projects`, `ProjectsByService`, `ProjectBySlug`,

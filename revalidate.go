@@ -12,6 +12,11 @@ import (
 	"time"
 )
 
+// RevalidatePath is where the CMS sends revalidate requests: the tenant's
+// site URL plus this path. Sites route "POST "+RevalidatePath to
+// RevalidateHandler.
+const RevalidatePath = "/_cms/revalidate"
+
 // SignatureHeader carries the CMS's signature on a revalidate request:
 //
 //	X-CMS-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>
