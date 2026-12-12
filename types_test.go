@@ -51,6 +51,9 @@ func TestDecodeServices(t *testing.T) {
 	if img.IsZero() || img.Alt == "" || img.Width != 2400 || img.Height != 1600 {
 		t.Errorf("gallery[0].Image = %+v, want a populated 2400x1600 image with alt text", img)
 	}
+	if diff := cmp.Diff([]string{"Tear-off", "Finished roofs"}, GalleryCategories(gallery)); diff != "" {
+		t.Errorf("GalleryCategories (-want +got):\n%s", diff)
+	}
 	if len(services[1].Gallery) != 0 {
 		t.Errorf("services[1].Gallery = %v, want empty", services[1].Gallery)
 	}
@@ -69,11 +72,36 @@ func TestDecodeProjects(t *testing.T) {
 	if want := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC); !maple.PublishedAt.Equal(want) {
 		t.Errorf("maple.PublishedAt = %v, want %v", maple.PublishedAt, want)
 	}
-	if maple.Service.Slug != "roof-replacement" || maple.Service.Title != "Roof Replacement" {
-		t.Errorf("maple.Service = %+v, want the populated roof-replacement service", maple.Service)
+	var services []string
+	for _, s := range maple.Services {
+		services = append(services, s.Slug)
 	}
-	if len(maple.Images) != 2 || maple.Images[0].IsZero() {
-		t.Errorf("maple.Images = %+v, want 2 populated images", maple.Images)
+	if diff := cmp.Diff([]string{"roof-replacement", "gutters-and-guards"}, services); diff != "" {
+		t.Errorf("maple.Services (-want +got):\n%s", diff)
+	}
+	if maple.Location.Name != "Sarasota" || maple.Location.Region != "Sarasota County" || gutter.Location.ID != 0 {
+		t.Errorf("Location = %+v (maple), %+v (gutter); want Sarasota and none", maple.Location, gutter.Location)
+	}
+	if want := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC); !maple.CompletedOn.Equal(want) || !gutter.CompletedOn.IsZero() {
+		t.Errorf("CompletedOn = %v (maple), %v (gutter); want %v and zero", maple.CompletedOn, gutter.CompletedOn, want)
+	}
+	if diff := cmp.Diff(Scope{"Full tear-off to the deck", "Ice and water shield", "Architectural shingles"}, maple.Scope); diff != "" {
+		t.Errorf("maple.Scope (-want +got):\n%s", diff)
+	}
+	var stages [][2]string
+	for _, ph := range maple.Photos {
+		if ph.Image.IsZero() {
+			t.Errorf("photo %q has no populated image", ph.Caption)
+		}
+		stages = append(stages, [2]string{ph.Caption, ph.Stage})
+	}
+	want := [][2]string{
+		{"The original roof, curling and leaking", StageBefore},
+		{"Underlayment going down", StageDuring},
+		{"Finished charcoal shingles", StageAfter},
+	}
+	if diff := cmp.Diff(want, stages); diff != "" {
+		t.Errorf("maple.Photos (-want +got):\n%s", diff)
 	}
 	for _, want := range []string{"<h2>The problem</h2>", "<strong>curling</strong>", `rel="noopener noreferrer"`, `<figure><img src="`} {
 		if !strings.Contains(string(maple.Body()), want) {
@@ -126,9 +154,9 @@ func TestUnpopulatedRelations(t *testing.T) {
 		json string
 		want Project
 	}{
-		{"bare IDs", `{"cover": 7, "service": 3, "images": [1, 2], "meta": {"image": null}}`,
-			Project{Cover: Media{ID: 7}, Service: ServiceRef{ID: 3}, Images: []Media{{ID: 1}, {ID: 2}}}},
-		{"nulls", `{"cover": null, "service": null, "publishedAt": null}`, Project{}},
+		{"bare IDs", `{"cover": 7, "services": [3, 4], "location": 9, "photos": [{"image": 1}], "meta": {"image": null}}`,
+			Project{Cover: Media{ID: 7}, Services: []ServiceRef{{ID: 3}, {ID: 4}}, Location: Location{ID: 9}, Photos: []ProjectPhoto{{Image: Media{ID: 1}}}}},
+		{"nulls", `{"cover": null, "location": null, "publishedAt": null, "completedOn": null}`, Project{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

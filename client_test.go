@@ -60,7 +60,7 @@ func (f *fakeCMS) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(body)
 		return
 	}
-	name := map[string]string{"/api/services": "services.json", "/api/projects": "projects.json"}[r.URL.Path]
+	name := map[string]string{"/api/services": "services.json", "/api/projects": "projects.json", "/api/locations": "locations.json"}[r.URL.Path]
 	b, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
 		f.t.Errorf("unexpected path %s", r.URL.Path)
@@ -151,6 +151,24 @@ func TestLookups(t *testing.T) {
 	if err != nil || len(projects) != 1 || projects[0].Slug != "maple-street-reroof" {
 		t.Errorf("ProjectsByService(%d) = %d projects, %v; want maple-street-reroof only", svc.ID, len(projects), err)
 	}
+	gutters, _ := c.ServiceBySlug(ctx, "gutters-and-guards")
+	if projects, _ := c.ProjectsByService(ctx, gutters.ID); len(projects) != 2 {
+		t.Errorf("ProjectsByService(gutters) = %d projects, want 2 (maple lists both services)", len(projects))
+	}
+	locations, err := c.Locations(ctx)
+	if err != nil || len(locations) != 2 || locations[0].Slug != "sarasota" {
+		t.Fatalf("Locations() = %+v, %v; want sarasota first of 2", locations, err)
+	}
+	sarasota, err := c.LocationBySlug(ctx, "sarasota")
+	if err != nil {
+		t.Fatalf("LocationBySlug(sarasota) = %v", err)
+	}
+	if projects, _ := c.ProjectsByLocation(ctx, sarasota.ID); len(projects) != 1 || projects[0].Slug != "maple-street-reroof" {
+		t.Errorf("ProjectsByLocation(sarasota) = %d projects, want maple-street-reroof only", len(projects))
+	}
+	if _, err := c.LocationBySlug(ctx, "nowhere"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("LocationBySlug(nowhere) = %v, want ErrNotFound", err)
+	}
 
 	tests := []struct {
 		name      string
@@ -187,9 +205,9 @@ func TestLookups(t *testing.T) {
 	if _, err := c.ServiceBySlug(ctx, "nope"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("ServiceBySlug(nope) = %v, want ErrNotFound", err)
 	}
-	// Two cached responses served every lookup above.
-	if got := s.cms.calls.Load(); got != 2 {
-		t.Errorf("CMS calls = %d, want 2 (services and projects, once each)", got)
+	// Three cached responses served every lookup above.
+	if got := s.cms.calls.Load(); got != 3 {
+		t.Errorf("CMS calls = %d, want 3 (services, projects and locations, once each)", got)
 	}
 }
 

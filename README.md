@@ -16,7 +16,12 @@ c, err := cms.New(cms.Options{
 mux.Handle("POST /_cms/revalidate", c.RevalidateHandler(cfg.CMS.WebhookSecret))
 ```
 
-- `Services`, `ServiceBySlug`, `Projects`, `ProjectsByService`, `ProjectBySlug`.
+- `Services`, `ServiceBySlug`, `Projects`, `ProjectsByService`, `ProjectBySlug`,
+  `Locations`, `LocationBySlug`, `ProjectsByLocation`.
+- Service galleries carry an optional `Category` (`GalleryCategories` lists
+  them for filter tabs). Projects carry several `Services`, a `Location`,
+  `CompletedOn`, a `Scope` list and `Photos` with a caption and an optional
+  before/during/after `Stage`.
 - `ErrNotFound` → 404. `*MovedError` (an old project slug) → 301 to its
   current slug. `ErrUnavailable` (CMS down, nothing cached yet) → 503.
 - `Project.Body()` is the CMS's sanitized HTML, ready for templ.Raw.

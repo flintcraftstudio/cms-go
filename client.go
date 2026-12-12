@@ -84,8 +84,9 @@ type Client struct {
 	log        *slog.Logger
 	now        func() time.Time
 
-	services *entry
-	projects *entry
+	services  *entry
+	projects  *entry
+	locations *entry
 }
 
 // entry is one cached API response.
@@ -135,12 +136,13 @@ func New(opts Options) (*Client, error) {
 	tenant := url.Values{"where[tenant.slug][equals]": {opts.Tenant}, "depth": {"1"}, "pagination": {"false"}}
 	c.services = &entry{name: "services", path: "/api/services", query: with(tenant, "sort", "_order")}
 	c.projects = &entry{name: "projects", path: "/api/projects", query: with(tenant, "sort", "-publishedAt")}
+	c.locations = &entry{name: "locations", path: "/api/locations", query: with(tenant, "sort", "_order")}
 
 	if c.cacheDir != "" {
 		if err := os.MkdirAll(c.cacheDir, 0o750); err != nil {
 			return nil, fmt.Errorf("cms: cache dir: %w", err)
 		}
-		for _, e := range []*entry{c.services, c.projects} {
+		for _, e := range c.entries() {
 			if err := c.load(e); err != nil {
 				// A missing or corrupt file only means a cold start.
 				c.log.Warn("cms: ignoring cached content", "cache", e.name, "error", err)
@@ -190,7 +192,8 @@ func (c *Client) Projects(ctx context.Context) ([]Project, error) {
 }
 
 // ProjectsByService returns the published projects linked to the service
-// with serviceID, newest first, or ErrUnavailable (see Projects).
+// with serviceID (among others), newest first, or ErrUnavailable (see
+// Projects).
 func (c *Client) ProjectsByService(ctx context.Context, serviceID int) ([]Project, error) {
 	projects, err := c.Projects(ctx)
 	if err != nil {
@@ -198,12 +201,57 @@ func (c *Client) ProjectsByService(ctx context.Context, serviceID int) ([]Projec
 	}
 	var out []Project
 	for _, p := range projects {
-		if p.Service.ID == serviceID {
+		if p.HasService(serviceID) {
 			out = append(out, p)
 		}
 	}
 	return out, nil
 }
+
+// Locations returns the tenant's locations in the order set in the CMS.
+// The error is ErrUnavailable when the CMS is down and nothing is cached.
+func (c *Client) Locations(ctx context.Context) ([]Location, error) {
+	var resp struct {
+		Docs []Location `json:"docs"`
+	}
+	if err := c.get(ctx, c.locations, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Docs, nil
+}
+
+// LocationBySlug returns the location with slug. The error is ErrNotFound
+// when there is none, or ErrUnavailable (see Locations).
+func (c *Client) LocationBySlug(ctx context.Context, slug string) (Location, error) {
+	locations, err := c.Locations(ctx)
+	if err != nil {
+		return Location{}, err
+	}
+	for _, l := range locations {
+		if l.Slug == slug {
+			return l, nil
+		}
+	}
+	return Location{}, fmt.Errorf("cms: location %q: %w", slug, ErrNotFound)
+}
+
+// ProjectsByLocation returns the published projects at the location with
+// locationID, newest first, or ErrUnavailable (see Projects).
+func (c *Client) ProjectsByLocation(ctx context.Context, locationID int) ([]Project, error) {
+	projects, err := c.Projects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Project
+	for _, p := range projects {
+		if p.Location.ID == locationID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (c *Client) entries() []*entry { return []*entry{c.services, c.projects, c.locations} }
 
 // ProjectBySlug returns the published project with slug. When slug is one
 // of a project's previous slugs, the error is a *MovedError naming its
@@ -230,7 +278,7 @@ func (c *Client) ProjectBySlug(ctx context.Context, slug string) (Project, error
 // Revalidate marks all cached content stale, so the next request fetches
 // fresh content. Content is kept: if that fetch fails, it is still served.
 func (c *Client) Revalidate() {
-	for _, e := range []*entry{c.services, c.projects} {
+	for _, e := range c.entries() {
 		e.mu.Lock()
 		e.nextTry = time.Time{}
 		e.mu.Unlock()

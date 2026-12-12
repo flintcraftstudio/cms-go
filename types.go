@@ -85,10 +85,82 @@ func (m *Media) UnmarshalJSON(b []byte) error {
 }
 
 // GalleryImage is one photo in a service's gallery, in the order the client
-// set in the CMS.
+// set in the CMS. Category is optional; sites can group photos under filter
+// tabs by it.
 type GalleryImage struct {
+	Image    Media  `json:"image"`
+	Caption  string `json:"caption"`
+	Category string `json:"category"`
+}
+
+// GalleryCategories returns the distinct non-empty categories in gallery, in
+// the order they first appear.
+func GalleryCategories(gallery []GalleryImage) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, g := range gallery {
+		if g.Category != "" && !seen[g.Category] {
+			seen[g.Category] = true
+			out = append(out, g.Category)
+		}
+	}
+	return out
+}
+
+// Location is a place the client works, e.g. Sarasota. Only ID is set when
+// the API didn't populate it.
+type Location struct {
+	ID     int    `json:"id"`
+	Name   string `json:"name"`
+	Slug   string `json:"slug"`
+	Region string `json:"region"`
+}
+
+// UnmarshalJSON accepts a populated object, a bare ID or null.
+func (l *Location) UnmarshalJSON(b []byte) error {
+	id, ok, err := bareID(b)
+	if err != nil {
+		return fmt.Errorf("cms: location: %w", err)
+	}
+	if ok {
+		*l = Location{ID: id}
+		return nil
+	}
+	type plain Location
+	return json.Unmarshal(b, (*plain)(l))
+}
+
+// Photo stages. A ProjectPhoto's Stage is one of these, or empty.
+const (
+	StageBefore = "before"
+	StageDuring = "during"
+	StageAfter  = "after"
+)
+
+// ProjectPhoto is one photo of a project, in the order the client set.
+type ProjectPhoto struct {
 	Image   Media  `json:"image"`
 	Caption string `json:"caption"`
+	// Stage is StageBefore, StageDuring, StageAfter or empty.
+	Stage string `json:"stage"`
+}
+
+// Scope is a project's list of what the job included, one item per entry.
+type Scope []string
+
+// UnmarshalJSON reads the CMS's [{"item": "..."}] rows.
+func (sc *Scope) UnmarshalJSON(b []byte) error {
+	var rows []struct {
+		Item string `json:"item"`
+	}
+	if err := json.Unmarshal(b, &rows); err != nil {
+		return fmt.Errorf("cms: scope: %w", err)
+	}
+	*sc = nil
+	for _, r := range rows {
+		*sc = append(*sc, r.Item)
+	}
+	return nil
 }
 
 // Service is one of the client's services, with its gallery.
@@ -142,9 +214,15 @@ type Project struct {
 	// as is (see Body).
 	BodyHTML string `json:"bodyHTML"`
 	Cover    Media  `json:"cover"`
-	// Images are the extra photos, in the order the client set.
-	Images  []Media    `json:"images"`
-	Service ServiceRef `json:"service"`
+	// Photos are the project's photos, in the order the client set.
+	Photos []ProjectPhoto `json:"photos"`
+	// Services are every service the project shows off.
+	Services []ServiceRef `json:"services"`
+	// Location is zero (ID 0) when none is set.
+	Location Location `json:"location"`
+	// CompletedOn is the month the job was finished; zero when not set.
+	CompletedOn time.Time `json:"completedOn"`
+	Scope       Scope     `json:"scope"`
 	// PublishedAt is zero for a project published without a date.
 	PublishedAt time.Time `json:"publishedAt"`
 	// PreviousSlugs are old slugs that should 301 to Slug.
@@ -172,6 +250,16 @@ func (p Project) SEODescription() string {
 		return p.Meta.Description
 	}
 	return p.Summary
+}
+
+// HasService reports whether the project is linked to the service with id.
+func (p Project) HasService(id int) bool {
+	for _, s := range p.Services {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // ShareImage returns the meta image, or the cover. It is zero when neither
