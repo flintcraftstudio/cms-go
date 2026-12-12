@@ -72,3 +72,13 @@ func TestVerifyErrors(t *testing.T) {
 		t.Errorf("Verify(no header) = %v, want errBadSignature", err)
 	}
 }
+
+// TestSignVector pins the signature format. flintcraft-cms checks the same
+// vector in tests/int/webhook.int.spec.ts, so the two sides can't drift.
+func TestSignVector(t *testing.T) {
+	got := Sign([]byte("test-webhook-secret"), []byte(`{"tenant":"acme-roofing"}`), time.Unix(1765000000, 0))
+	want := "t=1765000000,v1=afcdc003a0eed92ab5c79fd5ff9b8f6525dae5a8faef895ee7ed9bf094dd934e"
+	if got != want {
+		t.Errorf("Sign(test vector) = %q, want %q", got, want)
+	}
+}
