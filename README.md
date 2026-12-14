@@ -21,7 +21,8 @@ mux.Handle("POST "+cms.RevalidatePath, c.RevalidateHandler(cfg.CMS.WebhookSecret
 - Service galleries carry an optional `Category` (`GalleryCategories` lists
   them for filter tabs). Projects carry several `Services`, a `Location`,
   `CompletedOn`, a `Scope` list and `Photos` with a caption and an optional
-  before/during/after `Stage`.
+  before/during/after `Stage`, and an optional customer `Review` (quote,
+  author, 1-5 rating, link to the original; `Review.IsZero` when absent).
 - `ErrNotFound` → 404. `*MovedError` (an old project slug) → 301 to its
   current slug. `ErrUnavailable` (CMS down, nothing cached yet) → 503.
 - `Project.Body()` is the CMS's sanitized HTML, ready for templ.Raw.

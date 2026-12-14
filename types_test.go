@@ -109,6 +109,19 @@ func TestDecodeProjects(t *testing.T) {
 		}
 	}
 
+	wantReview := Review{
+		Quote:  "They tore off two layers in a day and left the yard cleaner than they found it.",
+		Author: "Dana R.",
+		Rating: 5,
+		URL:    "https://maps.app.goo.gl/fixture",
+	}
+	if diff := cmp.Diff(wantReview, maple.Review); diff != "" {
+		t.Errorf("maple.Review (-want +got):\n%s", diff)
+	}
+	if !gutter.Review.IsZero() || gutter.Review != (Review{}) {
+		t.Errorf("gutter.Review = %+v, want zero (the CMS sends nulls)", gutter.Review)
+	}
+
 	// SEO fallbacks: maple overrides the title; gutter overrides nothing.
 	if got := maple.SEOTitle(); got != "Maple Street Reroof | Fixture Roofing" {
 		t.Errorf("maple.SEOTitle() = %q", got)

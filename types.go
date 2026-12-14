@@ -201,6 +201,20 @@ type Meta struct {
 	Image       Media  `json:"image"`
 }
 
+// Review is the customer's review of a project, copied from where it was
+// posted. The CMS requires an Author whenever there is a Quote. Rating is
+// 1-5, or 0 when the review has none. URL is the original review, http(s)
+// only, or empty.
+type Review struct {
+	Quote  string `json:"quote"`
+	Author string `json:"author"`
+	Rating int    `json:"rating"`
+	URL    string `json:"url"`
+}
+
+// IsZero reports whether there is no review to show.
+func (r Review) IsZero() bool { return strings.TrimSpace(r.Quote) == "" }
+
 // Project is a published project. Drafts never reach the public API.
 type Project struct {
 	ID      int    `json:"id"`
@@ -228,6 +242,8 @@ type Project struct {
 	// PreviousSlugs are old slugs that should 301 to Slug.
 	PreviousSlugs []string `json:"previousSlugs"`
 	Meta          Meta     `json:"meta"`
+	// Review is zero (see Review.IsZero) when the project has none.
+	Review Review `json:"review"`
 }
 
 // Body returns BodyHTML as trusted HTML for html/template or templ.Raw.
